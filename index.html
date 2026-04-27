@@ -1,0 +1,679 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Bell, 
+  CalendarPlus, 
+  CheckCircle, 
+  Plus, 
+  Clock, 
+  User, 
+  Box, 
+  MessageCircle, 
+  X, 
+  Settings2
+} from 'lucide-react';
+
+export default function App() {
+  // State untuk daftar pinjaman
+  const [loans, setLoans] = useState([
+    {
+      id: 1,
+      itemName: 'Proyektor Epson',
+      borrowerName: 'Pak Budi',
+      role: 'Guru',
+      dueDate: new Date(new Date().setDate(new Date().getDate() - 1)).toISOString().split('T')[0], // Kemarin (Terlambat)
+      status: 'active'
+    },
+    {
+      id: 2,
+      itemName: 'Buku Matematika Vol 2',
+      borrowerName: 'Siti Aminah',
+      role: 'Murid',
+      dueDate: new Date(new Date().setDate(new Date().getDate() + 2)).toISOString().split('T')[0], // 2 hari lagi
+      status: 'active'
+    }
+  ]);
+
+  // State untuk form tambah pinjaman
+  const [newItem, setNewItem] = useState({
+    itemName: '',
+    borrowerName: '',
+    role: 'Murid',
+    dueDate: new Date().toISOString().split('T')[0]
+  });
+
+  // State untuk Modal Perpanjangan (One-Tap Extension)
+  const [extendModal, setExtendModal] = useState({ isOpen: false, loanId: null, newDueDate: '' });
+
+  // Fungsi menambah pinjaman baru
+  const handleAddLoan = (e) => {
+    e.preventDefault();
+    if (!newItem.itemName || !newItem.borrowerName) return;
+    
+    setLoans([...loans, { ...newItem, id: Date.now(), status: 'active' }]);
+    setNewItem({ ...newItem, itemName: '', borrowerName: '' });
+  };
+
+  // Fungsi menandai barang sudah dikembalikan
+  const handleReturn = (id) => {
+    setLoans(loans.map(loan => loan.id === id ? { ...loan, status: 'returned' } : loan));
+  };
+
+  // Fungsi membuka modal perpanjangan
+  const openExtendModal = (loan) => {
+    const currentDue = new Date(loan.dueDate);
+    currentDue.setDate(currentDue.getDate() + 3); // Default tambah 3 hari
+    setExtendModal({ 
+      isOpen: true, 
+      loanId: loan.id, 
+      newDueDate: currentDue.toISOString().split('T')[0] 
+    });
+  };
+
+  // Fungsi memperbarui tanggal di modal dengan tombol cepat (+hari)
+  const updateNewDateByDays = (days) => {
+    const loan = loans.find(l => l.id === extendModal.loanId);
+    if (!loan) return;
+    const currentDue = new Date(loan.dueDate);
+    currentDue.setDate(currentDue.getDate() + days);
+    setExtendModal({ ...extendModal, newDueDate: currentDue.toISOString().split('T')[0] });
+  };
+
+  // Fungsi memperpanjang pinjaman
+  const handleExtend = () => {
+    setLoans(loans.map(loan => {
+      if (loan.id === extendModal.loanId) {
+        return { ...loan, dueDate: extendModal.newDueDate };
+      }
+      return loan;
+    }));
+    setExtendModal({ isOpen: false, loanId: null, newDueDate: '' });
+  };
+
+  // Format tanggal untuk tampilan UI
+  const formatDate = (dateString) => {
+    const options = { weekday: 'short', year: 'numeric', month: 'long', day: 'numeric' };
+    return new Date(dateString).toLocaleDateString('id-ID', options);
+  };
+
+  // Kalkulasi status keterlambatan
+  const getStatusInfo = (dueDate) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = new Date(dueDate);
+    due.setHours(0, 0, 0, 0);
+    
+    const diffTime = due - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) return { text: `Terlambat ${Math.abs(diffDays)} hari`, color: 'text-red-600 bg-red-50', isOverdue: true };
+    if (diffDays === 0) return { text: 'Hari ini', color: 'text-orange-600 bg-orange-50', isOverdue: false };
+    return { text: `${diffDays} hari lagi`, color: 'text-blue-600 bg-blue-50', isOverdue: false };
+  };
+
+  // Smart Reminder: Menghasilkan pesan WhatsApp ramah
+  const generateWaLink = (loan) => {
+    const text = `Halo ${loan.borrowerName}, semoga harinya menyenangkan! 😊\n\nSistem *Reminder* menginformasikan bahwa tenggat waktu peminjaman barang: *${loan.itemName}* adalah pada *${formatDate(loan.dueDate)}*.\n\nMohon dikembalikan tepat waktu ya, atau hubungi saya jika ingin memperpanjang masa pinjam. Terima kasih! 🙏`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
+
+  const activeLoans = loans.filter(l => l.status === 'active').sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
+
+  return (
+    <div className="min-h-screen bg-[#F0F8FF] font-sans text-slate-800 p-4 md:p-8">
+      {/* Header */}
+      <div className="max-w-4xl mx-auto mb-8 text-center md:text-left">
+        <h1 className="text-3xl md:text-4xl font-bold text-blue-900 flex items-center justify-center md:justify-start gap-3">
+          <Bell className="text-blue-500 w-8 h-8" />
+          Reminder
+        </h1>
+        <p className="text-blue-600 mt-2">Bebas sungkan, biarkan sistem yang mengingatkan.</p>
+      </div>
+
+      <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
+        
+        {/* Kolom Kiri: Form Tambah */}
+        <div className="md:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-blue-100 h-fit">
+          <h2 className="text-xl font-semibold text-blue-900 mb-4 flex items-center gap-2">
+            <Plus className="w-5 h-5" /> Catat Pinjaman
+          </h2>
+          <form onSubmit={handleAddLoan} className="space-y-4">
+            <div>
+              <label className="block text-sm text-blue-700 mb-1">Nama Barang</label>
+              <div className="relative">
+                <Box className="w-4 h-4 absolute left-3 top-3 text-blue-400" />
+                <input 
+                  type="text" 
+                  required
+                  value={newItem.itemName}
+                  onChange={(e) => setNewItem({...newItem, itemName: e.target.value})}
+                  className="w-full pl-9 pr-3 py-2 bg-blue-50/50 border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-400 outline-none transition-all"
+                  placeholder="Cth: Proyektor"
+                />
+              </div>
+            </div>
+            
+            <div>
+              <label className="block text-sm text-blue-700 mb-1">Peminjam</label>
+              <div className="relative">
+                <User className="w-4 h-4 absolute left-3 top-3 text-blue-400" />
+                <input 
+                  type="text" 
+                  required
+                  value={newItem.borrowerName}
+                  onChange={(e) => setNewItem({...newItem, borrowerName: e.target.value})}
+                  className="w-full pl-9 pr-3 py-2 bg-blue-50/50 border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-400 outline-none transition-all"
+                  placeholder="Nama peminjam"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm text-blue-700 mb-1">Peran</label>
+              <select 
+                value={newItem.role}
+                onChange={(e) => setNewItem({...newItem, role: e.target.value})}
+                className="w-full px-3 py-2 bg-blue-50/50 border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-400 outline-none transition-all"
+              >
+                <option value="Guru">Guru Sekolah</option>
+                <option value="Murid">Murid Sekolah</option>
+                <option value="Pekerja">Pekerja Sekolah</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm text-blue-700 mb-1">Tenggat Waktu</label>
+              <input 
+                type="date" 
+                required
+                value={newItem.dueDate}
+                onChange={(e) => setNewItem({...newItem, dueDate: e.target.value})}
+                className="w-full px-3 py-2 bg-blue-50/50 border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-400 outline-none transition-all"
+              />
+            </div>
+
+            <button 
+              type="submit"
+              className="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2.5 rounded-xl transition-colors shadow-sm flex justify-center items-center gap-2"
+            >
+              Simpan Data
+            </button>
+          </form>
+        </div>
+
+        {/* Kolom Kanan: Daftar Pinjaman */}
+        <div className="md:col-span-2 space-y-4">
+          <div className="flex items-center justify-between px-2">
+            <h2 className="text-xl font-semibold text-blue-900 flex items-center gap-2">
+              <Clock className="w-5 h-5" /> Daftar Barang Dipinjam
+            </h2>
+            <span className="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full">
+              {activeLoans.length} Aktif
+            </span>
+          </div>
+
+          {activeLoans.length === 0 ? (
+             <div className="bg-white p-8 rounded-2xl border border-blue-100 text-center text-blue-400">
+               <CheckCircle className="w-12 h-12 mx-auto mb-3 opacity-50" />
+               <p>Semua barang telah kembali dengan aman.</p>
+             </div>
+          ) : (
+            activeLoans.map(loan => {
+              const status = getStatusInfo(loan.dueDate);
+              return (
+                <div key={loan.id} className="bg-white p-5 rounded-2xl shadow-sm border border-blue-100 flex flex-col md:flex-row gap-4 justify-between items-start md:items-center hover:shadow-md transition-shadow">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h3 className="text-lg font-bold text-blue-900">{loan.itemName}</h3>
+                      <span className={`text-xs px-2 py-0.5 rounded-md font-medium ${status.color}`}>
+                        {status.text}
+                      </span>
+                    </div>
+                    <div className="text-sm text-blue-600 flex items-center gap-4">
+                      <span className="flex items-center gap-1">
+                        <User className="w-3.5 h-3.5" /> {loan.borrowerName} ({loan.role})
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" /> {formatDate(loan.dueDate)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 w-full md:w-auto">
+                    {/* Smart Reminder Button */}
+                    <a 
+                      href={generateWaLink(loan)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 md:flex-none text-center bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-2 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                      title="Kirim Pesan Pengingat"
+                    >
+                      <MessageCircle className="w-4 h-4" /> Ingatkan
+                    </a>
+                    
+                    {/* One-Tap Extension Button */}
+                    <button 
+                      onClick={() => openExtendModal(loan)}
+                      className="flex-1 md:flex-none bg-blue-100 text-blue-700 hover:bg-blue-200 px-3 py-2 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <CalendarPlus className="w-4 h-4" /> Perpanjang
+                    </button>
+
+                    {/* Mark as Returned */}
+                    <button 
+                      onClick={() => handleReturn(loan.id)}
+                      className="flex-none bg-green-50 text-green-600 hover:bg-green-100 p-2 rounded-xl transition-colors"
+                      title="Tandai Sudah Kembali"
+                    >
+                      <CheckCircle className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Modal One-Tap Extension (Pengaturan Perpanjangan) */}
+      {extendModal.isOpen && (
+        <div className="fixed inset-0 bg-blue-900/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-bold text-blue-900 flex items-center gap-2">
+                <Settings2 className="w-5 h-5" /> Atur Perpanjangan
+              </h3>
+              <button onClick={() => setExtendModal({ isOpen: false, loanId: null, newDueDate: '' })} className="text-blue-400 hover:text-blue-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            {(() => {
+              const selectedLoan = loans.find(l => l.id === extendModal.loanId);
+              return (
+                <>
+                  <div className="mb-4 text-sm text-blue-700 bg-blue-50 p-3 rounded-xl border border-blue-100">
+                    <p className="mb-1"><strong>Barang:</strong> {selectedLoan?.itemName}</p>
+                    <p><strong>Tenggat Lama:</strong> {selectedLoan ? formatDate(selectedLoan.dueDate) : ''}</p>
+                  </div>
+
+                  <p className="text-sm text-blue-600 mb-3 font-medium">
+                    Pilih durasi tambahan cepat:
+                  </p>
+
+                  <div className="flex gap-2 mb-4">
+                    {[1, 3, 7].map(days => (
+                      <button
+                        key={days}
+                        onClick={() => updateNewDateByDays(days)}
+                        className="flex-1 py-2 rounded-lg text-sm font-medium border transition-colors bg-white text-blue-600 border-blue-200 hover:bg-blue-50 focus:ring-2 focus:ring-blue-400"
+                      >
+                        +{days} Hari
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="mb-6">
+                    <label className="text-sm font-medium text-blue-700 mb-2 block">
+                      Atau pilih tanggal tenggat baru:
+                    </label>
+                    <input 
+                      type="date" 
+                      value={extendModal.newDueDate}
+                      onChange={(e) => setExtendModal({ ...extendModal, newDueDate: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-400 outline-none transition-all"
+                    />
+                  </div>
+                </>
+              );
+            })()}
+
+            <button 
+              onClick={handleExtend}
+              className="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2.5 rounded-xl transition-colors shadow-sm"
+            >
+              Simpan Perpanjangan
+            </button>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
+  const [loans, setLoans] = useState([]);
+
+  // Fungsi untuk menampilkan notifikasi yang hilang otomatis
+  const showNotification = (message) => {
+    setNotification(message);
+    setTimeout(() => {
+      setNotification(null);
+    }, 3000);
+  };
+
+  // Fitur 1: Smart Reminder (Simulasi mengirim pesan sistem)
+  const handleRemind = (id, borrowerName) => {
+    setLoans(loans.map(loan => 
+      loan.id === id ? { ...loan, reminderSent: true } : loan
+    ));
+    showNotification(`Sistem telah mengirimkan pengingat halus kepada ${borrowerName}.`);
+  };
+
+  // Fitur 2: Extension (Perpanjang waktu kustom)
+  const handleExtendSubmit = (id, itemName) => {
+    setLoans(loans.map(loan => {
+      if (loan.id === id) {
+        const currentDue = new Date(loan.dueDate);
+        const newDue = new Date(currentDue.getTime() + (extensionDays * 86400000)); // Tambah sesuai input
+        return { ...loan, dueDate: newDue.toISOString(), reminderSent: false };
+      }
+      return loan;
+    }));
+    setExtendingLoanId(null);
+    showNotification(`Masa pinjam ${itemName} berhasil diperpanjang ${extensionDays} hari.`);
+  };
+
+  // Fitur: Tandai sudah dikembalikan
+  const handleReturn = (id, itemName) => {
+    setLoans(loans.map(loan => 
+      loan.id === id ? { ...loan, status: 'returned' } : loan
+    ));
+    showNotification(`${itemName} telah dikembalikan. Terima kasih!`);
+  };
+
+  // Tambah Pinjaman Baru
+  const handleAddLoan = (newLoan) => {
+    setLoans([...loans, { ...newLoan, id: Date.now(), status: 'borrowed', reminderSent: false }]);
+    setCurrentView('dashboard');
+    showNotification('Catatan pinjaman baru berhasil ditambahkan.');
+  };
+
+  // Format tanggal untuk tampilan UI
+  const formatDate = (isoString) => {
+    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+    return new Date(isoString).toLocaleDateString('id-ID', options);
+  };
+
+  // Menentukan status keterlambatan
+  const getStatusInfo = (dueDate) => {
+    const now = new Date();
+    const due = new Date(dueDate);
+    const diffTime = due - now;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) return { text: `Terlambat ${Math.abs(diffDays)} hari`, color: 'text-red-500', bg: 'bg-red-50' };
+    if (diffDays === 0) return { text: 'Jatuh tempo hari ini', color: 'text-orange-500', bg: 'bg-orange-50' };
+    return { text: `${diffDays} hari lagi`, color: 'text-sky-600', bg: 'bg-sky-50' };
+  };
+
+  // Memisahkan pinjaman aktif dan yang sudah selesai
+  const activeLoans = loans.filter(l => l.status === 'borrowed');
+  const returnedLoans = loans.filter(l => l.status === 'returned');
+
+  return (
+    <div className="min-h-screen bg-sky-50 font-sans text-slate-800">
+      {/* Header / Navbar */}
+      <header className="bg-white shadow-sm sticky top-0 z-10">
+        <div className="max-w-5xl mx-auto px-4 py-4 flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <div className="bg-sky-100 p-2 rounded-xl text-sky-600">
+              <Package size={24} />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-sky-800 tracking-tight">Adeline Reminder</h1>
+              <p className="text-xs text-sky-500 hidden md:block">Pinjam barang tanpa sungkan</p>
+            </div>
+          </div>
+          {currentView === 'dashboard' ? (
+            <button 
+              onClick={() => setCurrentView('add')}
+              className="flex items-center gap-1 bg-sky-500 hover:bg-sky-600 text-white px-4 py-2 rounded-full text-sm font-medium transition-colors shadow-sm"
+            >
+              <Plus size={18} />
+              <span className="hidden sm:inline">Catat Pinjaman</span>
+            </button>
+          ) : (
+            <button 
+              onClick={() => setCurrentView('dashboard')}
+              className="flex items-center gap-1 text-sky-600 hover:text-sky-800 font-medium transition-colors"
+            >
+              <ArrowLeft size={18} />
+              <span>Kembali</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="max-w-5xl mx-auto px-4 py-8">
+        
+        {/* Intro Message Vibe */}
+        {currentView === 'dashboard' && (
+          <div className="mb-8 bg-sky-100/50 border border-sky-100 rounded-2xl p-5 flex items-start gap-4">
+            <Info className="text-sky-500 shrink-0 mt-0.5" size={24} />
+            <div>
+              <h2 className="text-sky-800 font-semibold mb-1">Selamat datang di Adeline Reminder</h2>
+              <p className="text-sm text-sky-700/80 leading-relaxed">
+                Biarkan sistem yang bekerja menagih barang Anda secara halus. Anda tidak perlu merasa sungkan lagi kepada guru, murid, atau staf sekolah lainnya.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Views */}
+        {currentView === 'dashboard' ? (
+          <div className="space-y-8">
+            {/* Active Loans Section */}
+            <section>
+              <h2 className="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2">
+                Sedang Dipinjam <span className="bg-sky-200 text-sky-800 py-0.5 px-2 rounded-full text-xs">{activeLoans.length}</span>
+              </h2>
+              
+              {activeLoans.length === 0 ? (
+                <div className="bg-white rounded-2xl p-8 text-center border border-slate-100 shadow-sm">
+                  <div className="bg-sky-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-sky-300">
+                    <CheckCircle2 size={32} />
+                  </div>
+                  <p className="text-slate-500">Semua barang Anda sudah kembali dengan aman.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {activeLoans.map(loan => {
+                    const statusInfo = getStatusInfo(loan.dueDate);
+                    return (
+                      <div key={loan.id} className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group">
+                        
+                        {/* Decorative top border */}
+                        <div className={`absolute top-0 left-0 w-full h-1 ${loan.reminderSent ? 'bg-green-400' : 'bg-sky-300'}`}></div>
+
+                        <div className="mb-4">
+                          <h3 className="font-semibold text-lg text-slate-800 mb-1">{loan.itemName}</h3>
+                          <div className="flex items-center gap-1.5 text-sm text-slate-500">
+                            <User size={14} />
+                            <span>{loan.borrowerName}</span>
+                          </div>
+                        </div>
+
+                        <div className={`mb-5 p-2.5 rounded-lg text-sm flex items-start gap-2 ${statusInfo.bg}`}>
+                          <Clock size={16} className={`mt-0.5 ${statusInfo.color}`} />
+                          <div>
+                            <p className="text-xs text-slate-500 mb-0.5">Batas Pengembalian:</p>
+                            <p className={`font-medium ${statusInfo.color}`}>{formatDate(loan.dueDate)}</p>
+                            <p className={`text-xs mt-1 font-semibold ${statusInfo.color}`}>{statusInfo.text}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-2">
+                          {extendingLoanId === loan.id ? (
+                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex flex-col items-center gap-2 animate-fade-in-up text-center">
+                              <label className="text-xs font-medium text-slate-600">Perpanjang berapa hari?</label>
+                              <div className="flex justify-center gap-2 w-full">
+                                <input 
+                                  type="number" 
+                                  min="1"
+                                  value={extensionDays}
+                                  onChange={(e) => setExtensionDays(parseInt(e.target.value) || 1)}
+                                  className="w-16 px-2 py-1.5 text-center text-sm rounded-lg border border-slate-300 focus:outline-none focus:border-sky-400 bg-white"
+                                />
+                                <button 
+                                  onClick={() => handleExtendSubmit(loan.id, loan.itemName)}
+                                  className="bg-sky-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-sky-600 transition-colors"
+                                >
+                                  Simpan
+                                </button>
+                                <button 
+                                  onClick={() => setExtendingLoanId(null)}
+                                  className="bg-white text-slate-600 border border-slate-200 px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex gap-2">
+                              {/* Smart Reminder Button */}
+                              <button 
+                                onClick={() => handleRemind(loan.id, loan.borrowerName)}
+                                disabled={loan.reminderSent}
+                                className={`flex-1 flex justify-center items-center gap-1.5 py-2 rounded-xl text-sm font-medium transition-all ${
+                                  loan.reminderSent 
+                                  ? 'bg-green-50 text-green-600 cursor-default border border-green-100' 
+                                  : 'bg-sky-100 text-sky-700 hover:bg-sky-200 border border-sky-100 hover:border-sky-300'
+                                }`}
+                              >
+                                {loan.reminderSent ? <CheckCircle2 size={16} /> : <Bell size={16} />}
+                                {loan.reminderSent ? 'Teringatkan' : 'Ingatkan'}
+                              </button>
+
+                              {/* Extension Button (Triggers Input) */}
+                              <button 
+                                onClick={() => {
+                                  setExtendingLoanId(loan.id);
+                                  setExtensionDays(3); // Setelan awal di 3 hari setiap diklik
+                                }}
+                                className="flex-1 flex justify-center items-center gap-1.5 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors"
+                                title="Perpanjang Waktu"
+                              >
+                                <CalendarPlus size={16} />
+                                Perpanjang
+                              </button>
+                            </div>
+                          )}
+
+                          <button 
+                            onClick={() => handleReturn(loan.id, loan.itemName)}
+                            className="w-full py-2 text-sm text-slate-400 hover:text-sky-600 font-medium transition-colors mt-2"
+                          >
+                            Tandai Sudah Kembali
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* History Section (Optional, nice to have) */}
+            {returnedLoans.length > 0 && (
+              <section className="opacity-70">
+                <h2 className="text-md font-medium text-slate-500 mb-3 flex items-center gap-2">
+                  Riwayat Pengembalian
+                </h2>
+                <div className="bg-white rounded-xl border border-slate-100 divide-y divide-slate-50">
+                  {returnedLoans.map(loan => (
+                    <div key={loan.id} className="p-4 flex items-center justify-between">
+                      <div>
+                        <p className="font-medium text-slate-700 strike-through line-through">{loan.itemName}</p>
+                        <p className="text-xs text-slate-400">Peminjam: {loan.borrowerName}</p>
+                      </div>
+                      <div className="text-green-500 bg-green-50 p-1.5 rounded-full">
+                        <CheckCircle2 size={18} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+          </div>
+        ) : (
+          /* Add Loan Form View */
+          <div className="max-w-md mx-auto bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-sky-100">
+            <h2 className="text-xl font-bold text-sky-900 mb-6 flex items-center gap-2">
+              <Package className="text-sky-400" /> Catat Pinjaman Baru
+            </h2>
+            <form 
+              onSubmit={(e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                handleAddLoan({
+                  itemName: formData.get('itemName'),
+                  borrowerName: formData.get('borrowerName'),
+                  dueDate: new Date(formData.get('dueDate')).toISOString()
+                });
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Nama Barang</label>
+                <input 
+                  type="text" 
+                  name="itemName"
+                  required
+                  placeholder="Contoh: Buku IPA Terpadu"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400 bg-slate-50 focus:bg-white transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Peminjam (Guru/Murid/Staf)</label>
+                <input 
+                  type="text" 
+                  name="borrowerName"
+                  required
+                  placeholder="Contoh: Budi (Siswa Kelas 10)"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400 bg-slate-50 focus:bg-white transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Jatuh Tempo Pengembalian</label>
+                <input 
+                  type="date" 
+                  name="dueDate"
+                  required
+                  defaultValue={new Date(new Date().getTime() + 86400000).toISOString().split('T')[0]} // Default besok
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-sky-400 bg-slate-50 focus:bg-white transition-all"
+                />
+              </div>
+              <div className="pt-4">
+                <button 
+                  type="submit"
+                  className="w-full bg-sky-500 hover:bg-sky-600 text-white font-medium py-3 rounded-xl transition-colors shadow-sm shadow-sky-200 flex justify-center items-center gap-2"
+                >
+                  <Plus size={20} /> Simpan Catatan
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </main>
+
+      {/* Floating Notification (Toast) */}
+      {notification && (
+        <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full shadow-lg text-sm font-medium z-50 animate-fade-in-up flex items-center gap-2 max-w-[90%] md:max-w-md text-center">
+          <Bell size={16} className="text-sky-300 flex-shrink-0" />
+          <span>{notification}</span>
+        </div>
+      )}
+
+      <style dangerouslySetInnerHTML={{__html: `
+        @keyframes fadeInUp {
+          from { opacity: 0; transform: translate(-50%, 20px); }
+          to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .animate-fade-in-up {
+          animation: fadeInUp 0.3s ease-out forwards;
+        }
+      `}} />
+    </div>
+  );
+}
